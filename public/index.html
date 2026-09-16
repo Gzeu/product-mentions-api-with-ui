@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="ro">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Product Mentions — Interfață</title>
+    <meta
+      name="description"
+      content="Interfață web pentru Product Mentions Aggregator API — sentiment, reclamații, întrebări, laude și cuvinte-cheie pentru orice produs."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236366f1'/%3E%3Cpath d='M8 21V11m0 5h6m0-5v10' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='23' cy='13' r='2.4' fill='white'/%3E%3Crect x='20.6' y='18' width='5' height='3.4' rx='1.2' fill='white'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="26" height="26">
+              <rect width="32" height="32" rx="8" fill="url(#g)" />
+              <path d="M8 21V11m0 5h6m0-5v10" stroke="white" stroke-width="2.6" fill="none" stroke-linecap="round" />
+              <circle cx="23" cy="13" r="2.4" fill="white" />
+              <rect x="20.6" y="18" width="5" height="3.4" rx="1.2" fill="white" />
+              <defs>
+                <linearGradient id="g" x1="0" y1="0" x2="32" y2="32">
+                  <stop stop-color="#6366f1" />
+                  <stop offset="1" stop-color="#22d3ee" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </span>
+          <div class="brand-text">
+            <strong>Product Mentions</strong>
+            <span data-i18n="brandSub">Interfață pentru API-ul de agregare a mențiunilor</span>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <span id="keyBadge" class="badge badge-sandbox" title="" data-i18n="badgeSandbox">Sandbox</span>
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button type="button" data-lang="ro" class="lang-btn is-active">RO</button>
+            <button type="button" data-lang="en" class="lang-btn">EN</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <!-- ── Search ─────────────────────────────────────────────── -->
+      <section class="panel search-panel">
+        <form id="searchForm" autocomplete="off">
+          <div class="field field-grow">
+            <label for="productInput" data-i18n="productLabel">Produs sau brand</label>
+            <input
+              id="productInput"
+              name="product"
+              type="text"
+              required
+              maxlength="120"
+              placeholder="ex: standing desk, Dyson V15, Notion"
+              data-i18n-placeholder="productPlaceholder"
+            />
+          </div>
+
+          <div class="field">
+            <label for="daysSelect" data-i18n="daysLabel">Perioadă</label>
+            <select id="daysSelect" name="days">
+              <option value="7">7</option>
+              <option value="30">30</option>
+              <option value="90" selected>90</option>
+              <option value="180">180</option>
+              <option value="365">365</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="sourceSelect" data-i18n="sourceLabel">Surse</label>
+            <select id="sourceSelect" name="source">
+              <option value="all" selected data-i18n="sourceAll">Toate</option>
+              <option value="reddit">Reddit</option>
+              <option value="web" data-i18n="sourceWeb">Web</option>
+              <option value="x">X / Twitter</option>
+            </select>
+          </div>
+
+          <div class="field field-range">
+            <label for="limitInput">
+              <span data-i18n="limitLabel">Rezultate per secțiune</span>
+              <output id="limitOutput">30</output>
+            </label>
+            <input id="limitInput" name="limit" type="range" min="5" max="100" step="5" value="30" />
+          </div>
+
+          <div class="actions">
+            <button type="submit" id="searchBtn" class="btn btn-primary">
+              <span class="spinner" aria-hidden="true"></span>
+              <span data-i18n="searchBtn">Caută mențiuni</span>
+            </button>
+            <button type="button" id="demoBtn" class="btn btn-ghost" data-i18n="demoBtn">Demo sandbox</button>
+          </div>
+        </form>
+
+        <details id="keyDetails" class="key-details">
+          <summary>
+            <span data-i18n="keySummary">Cheie API</span>
+            <span id="keySummaryValue" class="mono subtle">sk_test_sandbox</span>
+          </summary>
+          <div class="key-body">
+            <p class="subtle" data-i18n="keyHelp">
+              Cheia sandbox returnează date de exemplu, costă $0 și nu contactează nicio sursă externă. Lipește o cheie
+              reală (pmk_live_… / sk_live_…) pentru date live. Cheia e păstrată doar în browserul tău.
+            </p>
+            <div class="key-row">
+              <input
+                id="keyInput"
+                type="password"
+                spellcheck="false"
+                placeholder="sk_test_sandbox"
+                aria-label="API key"
+              />
+              <button type="button" id="keySaveBtn" class="btn btn-ghost" data-i18n="save">Salvează</button>
+              <button type="button" id="keyResetBtn" class="btn btn-ghost" data-i18n="reset">Resetează</button>
+            </div>
+            <p id="keyNote" class="note" hidden></p>
+          </div>
+        </details>
+      </section>
+
+      <!-- ── Status / error ─────────────────────────────────────── -->
+      <section id="statusEl" class="panel status-panel" hidden aria-live="polite"></section>
+
+      <!-- ── Results ────────────────────────────────────────────── -->
+      <section id="resultsEl" class="results" hidden>
+        <div class="panel summary-panel">
+          <div class="summary-head">
+            <div>
+              <h2 id="resultTitle"></h2>
+              <p id="resultSubtitle" class="subtle"></p>
+            </div>
+            <div class="summary-actions">
+              <button type="button" id="copyJsonBtn" class="btn btn-ghost" data-i18n="copyJson">Copiază JSON</button>
+              <button type="button" id="downloadJsonBtn" class="btn btn-ghost" data-i18n="downloadJson">Descarcă .json</button>
+            </div>
+          </div>
+          <div id="metaChips" class="chips"></div>
+
+          <div class="sentiment">
+            <div class="sentiment-bar" id="sentimentBar" role="img"></div>
+            <div class="sentiment-legend" id="sentimentLegend"></div>
+          </div>
+
+          <div id="keywordsBlock" class="keywords" hidden>
+            <h3 data-i18n="keywordsTitle">Cuvinte-cheie frecvente</h3>
+            <div id="keywordsChips" class="chips chips-keywords"></div>
+          </div>
+
+          <div id="warningsBlock" class="warnings" hidden>
+            <h3 data-i18n="warningsTitle">Avertismente</h3>
+            <ul id="warningsList"></ul>
+          </div>
+        </div>
+
+        <div class="panel mentions-panel">
+          <div class="tabs" role="tablist" id="tabs"></div>
+          <div id="tabPanel" class="tab-panel"></div>
+        </div>
+
+        <details class="panel raw-panel">
+          <summary data-i18n="rawTitle">Răspuns JSON brut</summary>
+          <pre id="rawJson" class="raw"></pre>
+        </details>
+      </section>
+
+      <!-- ── Account / usage ────────────────────────────────────── -->
+      <section class="panel account-panel">
+        <div class="account-head">
+          <h2 data-i18n="accountTitle">Cheie &amp; consum</h2>
+          <button type="button" id="usageBtn" class="btn btn-ghost" data-i18n="accountBtn">
+            Verifică utilizarea
+          </button>
+        </div>
+        <div id="usageBody" class="usage-body">
+          <p class="subtle" data-i18n="accountHint">
+            Apasă pentru a interoga <span class="mono">GET /v1/usage</span> și <span class="mono">GET /v1/receipts</span>
+            pentru cheia curentă.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        <nav class="footer-links">
+          <a href="/v1/health" target="_blank" rel="noopener">/v1/health</a>
+          <a href="/v1/sources" target="_blank" rel="noopener">/v1/sources</a>
+          <a href="/v1/skill.md" target="_blank" rel="noopener">/v1/skill.md</a>
+          <a href="/v1/openapi.json" target="_blank" rel="noopener">OpenAPI</a>
+          <a href="/v1" target="_blank" rel="noopener">/v1 (JSON)</a>
+        </nav>
+        <p class="subtle" data-i18n="footerNote">
+          Product Mentions Aggregator API · interfața folosește același endpoint public ca agenții.
+        </p>
+      </div>
+    </footer>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

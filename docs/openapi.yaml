@@ -1,0 +1,569 @@
+openapi: 3.1.0
+info:
+  title: Product Mentions Aggregator API
+  version: 1.0.0
+  summary: Real recent online opinions, complaints, questions and reviews about a product or brand.
+  description: |
+    Aggregates recent mentions of a product/brand from Reddit, general web search and (optionally) X,
+    then returns sentiment, categorized complaints / questions / praise, keywords and sample posts as
+    clean, predictable JSON.
+
+    Use this tool when you need real recent online opinions, complaints, questions or reviews about a
+    specific product or brand from the last 3 months.
+
+    Authentication: send your key in the `x-api-key` header. Sandbox keys return deterministic sample
+    data at zero cost, ideal for building and testing an integration.
+  license:
+    name: MIT
+servers:
+  - url: http://localhost:8080
+    description: Local development
+  - url: https://your-deployment.vercel.app
+    description: Your deployment (edit this)
+tags:
+  - name: Mentions
+    description: Core product-mention aggregation.
+  - name: Account
+    description: Usage, receipts and limits for the calling key.
+  - name: Admin
+    description: Key management. Requires the x-admin-token header.
+  - name: Meta
+    description: Docs and health.
+
+security:
+  - apiKey: []
+
+paths:
+  /v1/mentions:
+    get:
+      tags: [Mentions]
+      operationId: getProductMentions
+      summary: Get recent mentions, sentiment, complaints, questions and praise for a product
+      description: |
+        Use this tool when you need real recent online opinions, complaints, questions or reviews about
+        a specific product or brand from the last 3 months.
+
+        Returns one flat JSON object. All arrays are always present (possibly empty). No pagination.
+      x-use-when: >-
+        Use this tool when you need real recent online opinions, complaints, questions or reviews about
+        a specific product or brand from the last 3 months.
+      parameters:
+        - name: product
+          in: query
+          required: true
+          description: Product name or brand, e.g. `standing desk`, `protein powder`, `Dyson V15`.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 140
+          example: standing desk
+        - name: days
+          in: query
+          required: false
+          description: Look-back window in days. Default 90 (last 3 months).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 365
+            default: 90
+        - name: limit
+          in: query
+          required: false
+          description: Max items returned per array. Default 50.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: source
+          in: query
+          required: false
+          description: Sources to use; comma-separate for several. Default `all`.
+          schema:
+            type: string
+            default: all
+          examples:
+            all:
+              value: all
+            reddit:
+              value: reddit
+            mixed:
+              value: reddit,web
+      responses:
+        "200":
+          description: Aggregated mentions.
+          headers:
+            X-Receipt-Id:
+              description: Billing receipt for this call.
+              schema: { type: string }
+            X-Cost-USD:
+              description: Cost charged for this call (0 for cache hits and sandbox).
+              schema: { type: string }
+            X-Cached:
+              schema: { type: string, enum: ["true", "false"] }
+            X-Daily-Remaining-USD:
+              description: Budget left for this key today.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentionsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /v1/mentions.txt:
+    get:
+      tags: [Mentions]
+      operationId: getProductMentionsText
+      summary: Same data as /v1/mentions rendered as plain text
+      parameters:
+        - name: product
+          in: query
+          required: true
+          schema: { type: string }
+        - name: days
+          in: query
+          schema: { type: integer, default: 90 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50 }
+        - name: source
+          in: query
+          schema: { type: string, default: all }
+      responses:
+        "200":
+          description: Plain-text report
+          content:
+            text/plain:
+              schema: { type: string }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/usage:
+    get:
+      tags: [Account]
+      operationId: getUsage
+      summary: Usage and budget status for the calling API key
+      responses:
+        "200":
+          description: Usage summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Usage" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /v1/receipts:
+    get:
+      tags: [Account]
+      operationId: listReceipts
+      summary: List billing receipts for the calling key
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20, maximum: 200 }
+      responses:
+        "200":
+          description: Receipts, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  key_id: { type: string }
+                  count: { type: integer }
+                  receipts:
+                    type: array
+                    items: { $ref: "#/components/schemas/Receipt" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /v1/health:
+    get:
+      tags: [Meta]
+      operationId: health
+      summary: Liveness/readiness probe with source configuration status
+      security: []
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema: { type: object }
+
+  /v1/sources:
+    get:
+      tags: [Meta]
+      operationId: sourceStatus
+      summary: Which data sources are configured on this deployment
+      security: []
+      responses:
+        "200":
+          description: Source status
+          content:
+            application/json:
+              schema: { type: object }
+
+  /v1/public-config:
+    get:
+      tags: [Meta]
+      operationId: publicConfig
+      summary: Non-secret bootstrap info for the bundled web UI (sandbox key, limits, links)
+      security: []
+      responses:
+        "200":
+          description: Public config
+          content:
+            application/json:
+              schema: { type: object }
+
+  /v1/openapi.json:
+    get:
+      tags: [Meta]
+      operationId: openapi
+      summary: This OpenAPI document
+      security: []
+      responses:
+        "200":
+          description: OpenAPI 3.1 JSON
+          content:
+            application/json:
+              schema: { type: object }
+
+  /v1/skill.md:
+    get:
+      tags: [Meta]
+      operationId: skillDoc
+      summary: Agent skill document (markdown)
+      security: []
+      responses:
+        "200":
+          description: Markdown
+          content:
+            text/markdown:
+              schema: { type: string }
+
+  /admin/keys:
+    post:
+      tags: [Admin]
+      operationId: createKey
+      summary: Create a new API key with a daily spend cap
+      security:
+        - adminToken: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, example: acme-market-research }
+                daily_cap_usd: { type: [number, "null"], example: 5, description: "null = unlimited" }
+                rate_limit_per_minute: { type: integer, example: 30 }
+                sandbox: { type: boolean, example: false }
+      responses:
+        "201":
+          description: Key created (api_key shown once)
+          content:
+            application/json:
+              schema: { type: object }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    get:
+      tags: [Admin]
+      operationId: listKeys
+      summary: List API keys (masked)
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: Keys
+          content:
+            application/json:
+              schema: { type: object }
+
+  /admin/keys/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Admin]
+      operationId: getKey
+      summary: Get one key with its usage
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: Key + usage
+          content:
+            application/json:
+              schema: { type: object }
+    patch:
+      tags: [Admin]
+      operationId: updateKey
+      summary: Update a key's cap, rate limit, name or enabled flag
+      security:
+        - adminToken: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                daily_cap_usd: { type: [number, "null"] }
+                rate_limit_per_minute: { type: integer }
+                enabled: { type: boolean }
+      responses:
+        "200":
+          description: Updated key
+          content:
+            application/json:
+              schema: { type: object }
+    delete:
+      tags: [Admin]
+      operationId: revokeKey
+      summary: Revoke a key
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: Revoked
+          content:
+            application/json:
+              schema: { type: object }
+
+  /admin/receipts:
+    get:
+      tags: [Admin]
+      operationId: listAllReceipts
+      summary: Recent receipts across all keys
+      security:
+        - adminToken: []
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, maximum: 500 }
+      responses:
+        "200":
+          description: Receipts
+          content:
+            application/json:
+              schema: { type: object }
+
+components:
+  securitySchemes:
+    apiKey:
+      type: apiKey
+      in: header
+      name: x-api-key
+    adminToken:
+      type: apiKey
+      in: header
+      name: x-admin-token
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Missing or invalid API key
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Rate limited or daily spend cap reached
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ServerError:
+      description: Server error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - missing_api_key
+                - invalid_api_key
+                - invalid_param
+                - missing_param
+                - rate_limited
+                - daily_cap_exceeded
+                - upstream_error
+                - no_sources_available
+                - not_found
+                - method_not_allowed
+                - admin_disabled
+                - unauthorized_admin
+                - payload_too_large
+                - internal_error
+            message: { type: string }
+            details: { type: object, additionalProperties: true }
+            request_id: { type: string }
+
+    MentionItem:
+      type: object
+      required: [text, source, date, url]
+      properties:
+        text:
+          type: string
+          description: Cleaned mention text (HTML stripped, max ~600 chars).
+        source:
+          type: string
+          enum: [reddit, web, x]
+        date:
+          type: [string, "null"]
+          format: date-time
+        url:
+          type: [string, "null"]
+        author:
+          type: [string, "null"]
+        engagement:
+          type: integer
+        sentiment:
+          type: string
+          enum: [positive, neutral, negative]
+
+    MentionsResponse:
+      type: object
+      required:
+        - product
+        - period
+        - total_mentions
+        - sentiment_summary
+        - complaints
+        - questions
+        - praise
+        - sample_posts
+        - top_keywords
+        - sources_used
+      properties:
+        product: { type: string }
+        period: { type: string, example: last 90 days }
+        days: { type: integer, example: 90 }
+        total_mentions:
+          type: integer
+          description: How many mentions were analysed (not the number of returned items).
+        sentiment_summary:
+          type: object
+          description: Integer percentages that always sum to 100.
+          required: [positive, neutral, negative]
+          properties:
+            positive: { type: integer, minimum: 0, maximum: 100 }
+            neutral: { type: integer, minimum: 0, maximum: 100 }
+            negative: { type: integer, minimum: 0, maximum: 100 }
+        complaints:
+          type: array
+          items: { $ref: "#/components/schemas/MentionItem" }
+        questions:
+          type: array
+          items: { $ref: "#/components/schemas/MentionItem" }
+        praise:
+          type: array
+          items: { $ref: "#/components/schemas/MentionItem" }
+        sample_posts:
+          type: array
+          description: Highest-engagement remaining mentions, never duplicating the arrays above.
+          items: { $ref: "#/components/schemas/MentionItem" }
+        top_keywords:
+          type: array
+          items:
+            type: object
+            required: [keyword, count]
+            properties:
+              keyword: { type: string }
+              count: { type: integer }
+        sources_used:
+          type: array
+          items:
+            type: string
+            enum: [reddit, web, x]
+        sentiment_counts:
+          type: object
+          properties:
+            positive: { type: integer }
+            neutral: { type: integer }
+            negative: { type: integer }
+        generated_at: { type: string, format: date-time }
+        cached: { type: boolean }
+        partial: { type: boolean }
+        sandbox: { type: boolean }
+        request_id: { type: string }
+        receipt_id: { type: string }
+        cost_usd: { type: number }
+        warnings:
+          type: array
+          items:
+            type: object
+            properties:
+              source: { type: string }
+              code: { type: string }
+              message: { type: string }
+
+    Receipt:
+      type: object
+      properties:
+        receipt_id: { type: string }
+        timestamp: { type: string, format: date-time }
+        key_id: { type: string }
+        key_name: { type: string }
+        request_id: { type: string }
+        product: { type: string }
+        params: { type: object }
+        cost_usd: { type: number }
+        sources_used:
+          type: array
+          items: { type: string }
+        cached: { type: boolean }
+        sandbox: { type: boolean }
+        status:
+          type: string
+          enum: [ok, empty, error]
+        duration_ms: { type: integer }
+        result_summary:
+          type: object
+          properties:
+            total_mentions: { type: integer }
+            sentiment_summary: { type: object }
+            counts: { type: object }
+            top_keywords:
+              type: array
+              items: { type: string }
+
+    Usage:
+      type: object
+      properties:
+        key_id: { type: string }
+        key_name: { type: string }
+        sandbox: { type: boolean }
+        utc_day: { type: string }
+        requests_today: { type: number }
+        requests_total: { type: integer }
+        spend_today_usd: { type: number }
+        spend_total_usd: { type: number }
+        daily_cap_usd: { type: [number, "null"] }
+        remaining_usd: { type: [number, "null"] }
+        rate_limit_per_minute: { type: integer }
+        resets_at: { type: string, format: date-time }
